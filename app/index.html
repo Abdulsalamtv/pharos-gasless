@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pharos Gasless — live demo dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #111; }
+  h1 { font-size: 1.4rem; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+  .ok { color: #0a7a0a; } .bad { color: #b00020; }
+  code { background: #f4f4f4; padding: 0.1rem 0.3rem; border-radius: 4px; word-break: break-all; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid #eee; padding: 0.35rem 0.25rem; text-align: left; font-size: 0.9rem; }
+  #status { font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>🛠️ Pharos Gasless — live demo dashboard</h1>
+<p>Read-only view of the gas-sponsorship demo: the <code>WillPayPolicy</code> quota
+state and the <code>GaslessBoard</code> posts. Nothing here spends gas or needs a
+wallet — it only reads the public Atlantic Testnet RPC.</p>
+<p id="status">Loading…</p>
+
+<div class="card">
+  <h2>Contracts</h2>
+  <div id="contracts">—</div>
+</div>
+
+<div class="card">
+  <h2>Policy quotas (current period)</h2>
+  <div id="policy">—</div>
+</div>
+
+<div class="card">
+  <h2>Board posts</h2>
+  <div id="board">—</div>
+</div>
+
+<div class="card">
+  <h2>How it works</h2>
+  <ol>
+    <li>A gasless user signs an EIP-712 <code>SponsoredCall</code> (free — no gas).</li>
+    <li>The guard preflights it against <code>WillPayPolicy.willPay</code> off-chain.</li>
+    <li>The relayer submits it through <code>GaslessExecutor</code>; the policy's
+      <code>consume</code> books the quota on-chain first, and reverts if the
+      quota is exceeded — that is the proof quota protection works.</li>
+    <li>After execution, <code>settle</code> refunds unused quota.</li>
+  </ol>
+  <p>Full design and run instructions: <code>README.md</code> in the project repo.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script>
+const RPC = "https://atlantic.dplabs-internal.com";
+const POLICY_ABI = [
+  "function periodId() view returns (uint256)",
+  "function userCap() view returns (uint256)",
+  "function globalCap() view returns (uint256)",
+  "function maxGasPrice() view returns (uint256)",
+  "function maxGasPerCall() view returns (uint256)",
+  "function paused() view returns (bool)",
+  "function globalUsage(uint256) view returns (uint256)",
+  "function globalRemaining() view returns (uint256)",
+];
+const BOARD_ABI = [
+  "function postCount() view returns (uint256)",
+  "function getPost(uint256) view returns (address author, string message, uint256 timestamp)",
+  "function counter() view returns (uint256)",
+];
+
+async function main() {
+  const status = document.getElementById("status");
+  let dep;
+  try {
+    dep = await (await fetch("deployments.json")).json();
+  } catch (e) {
+    status.textContent = "Not deployed yet — run the deploy script first (see README.md).";
+    status.className = "bad";
+    return;
+  }
+  const provider = new ethers.JsonRpcProvider(RPC);
+  const net = await provider.getNetwork();
+  status.textContent = "Connected — chain " + net.chainId + " (Atlantic Testnet)";
+  status.className = "ok";
+  document.getElementById("contracts").innerHTML =
+    "<table>" +
+    [["Policy", dep.policy], ["Paymaster", dep.paymaster], ["Executor", dep.executor], ["Board", dep.board]]
+      .map(([k, v]) => "<tr><td>" + k + "</td><td><code>" + v + "</code></td></tr>").join("") +
+    "</table>";
+  const policy = new ethers.Contract(dep.policy, POLICY_ABI, provider);
+  const pid = await policy.periodId();
+  const [userCap, globalCap, maxGasPrice, maxGasPerCall, paused, globalUsed, globalRemaining] =
+    await Promise.all([policy.userCap(), policy.globalCap(), policy.maxGasPrice(), policy.maxGasPerCall(),
+      policy.paused(), policy.globalUsage(pid), policy.globalRemaining()]);
+  document.getElementById("policy").innerHTML =
+    "<table>" +
+    [["Period", pid.toString()],
+     ["Paused", paused],
+     ["User cap / period", ethers.formatEther(userCap) + " PHRS"],
+     ["Global cap / period", ethers.formatEther(globalCap) + " PHRS"],
+     ["Global used", ethers.formatEther(globalUsed) + " PHRS"],
+     ["Global remaining", ethers.formatEther(globalRemaining) + " PHRS"],
+     ["Max gas price", ethers.formatUnits(maxGasPrice, "gwei") + " gwei"],
+     ["Max gas / call", maxGasPerCall.toString()]].map(([k, v]) =>
+      "<tr><td>" + k + "</td><td>" + v + "</td></tr>").join("") + "</table>";
+  const board = new ethers.Contract(dep.board, BOARD_ABI, provider);
+  const count = Number(await board.postCount());
+  const counter = await board.counter();
+  let rows = "<p>Counter: " + counter + " · Posts: " + count + "</p>";
+  for (let i = Math.max(0, count - 10); i < count; i++) {
+    const p = await board.getPost(i);
+    rows += "<p><b>#" + i + "</b> " + p.message + "<br><small>" + p.author +
+      " · " + new Date(Number(p.timestamp) * 1000).toISOString() + "</small></p>";
+  }
+  document.getElementById("board").innerHTML = count ? rows : "<p>No posts yet.</p>";
+}
+main().catch((e) => {
+  document.getElementById("status").textContent = "Error: " + (e.message || e);
+  document.getElementById("status").className = "bad";
+});
+</script>
+</body>
+</html>

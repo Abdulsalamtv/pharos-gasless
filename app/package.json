@@ -1,0 +1,1 @@
+{"dependencies":{"ethers":"^6.13.0"},"description":"Minimal gasless demo app for the Pharos Build Gasless challenge","name":"gasless-demo-app","private":true,"scripts":{"demo":"node demo.js"},"type":"commonjs","version":"0.1.0"}
