@@ -20,6 +20,8 @@ Three deliverables, as the challenge asks:
 | Preflight Guard / Monitor (SDK + CLI) | `guard/` | Preflights a call against the policy before anyone sponsors it; verifies the quota booking on-chain afterwards |
 | Minimal Gasless App | `app/` | `GaslessBoard` (a tiny message board) + a demo that runs the whole flow, plus a read-only dashboard |
 
+**Boundary verification (challenge requirement):** run `bash scripts/verify-boundaries.sh` — it runs the 8 boundary tests (unlisted target/selector, gas price/limit caps, quota over-cap, global cap, disallowed target, quota-exceeded revert) and prints the two on-chain receipts: the allowed gasless post and the Account B control transaction. Full proof in `SUBMISSION_PROOF.md`.
+
 ## The honest finding: there is no official `willPay` spec
 
 The Pharos docs (`docs.pharos.xyz`) describe **x402 payments**, not gas

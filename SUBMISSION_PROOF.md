@@ -5,6 +5,8 @@
 **Owner (Account B):** `0xcb945e00765f79ef2cfcbce2728d3133002a7d0b`
 **Explorer:** https://atlantic.pharosscan.xyz
 
+**Boundary verification:** `bash scripts/verify-boundaries.sh` runs the 8 boundary tests and prints the allowed-post and Account B control receipts below.
+
 ## Deployed contracts
 
 | Contract | Address | Creation tx | Block |
